@@ -1,195 +1,122 @@
 /**
- * To complete this Assignment follow below steps
- * 1.) Go to: OMDB website (https://www.omdbapi.com/)
- * 2.) In top navigation menu select "API Key"
- * 3.) Select Free account type and give your email address.
- * 4.) Go to your mail box and find the mail from OMDB.
- * 5.) You will receive the API Key in your mail along with a link to activate your key. Select the link to activate your key
- * 6.) Update the "myApiKey" variable with the API key from your mail. IMPORTANT: Before uploading your code to Github or Brightspace, delete your key from this file.
- * 7.) There are 3 task in this that you have to complete. Discuss with your instructor to understand the task.
+ * CPRG218 Assignment: Creating a Dynamic Webpage using the OMDB API
+ *
+ * Instructions:
+ * 1. Sign up for a free API key at https://www.omdbapi.com/apikey.aspx
+ * 2. Confirm your key by email.
+ * 3. Copy the API key and paste it in the "myApiKey" variable below.
+ * 4. DO NOT UPLOAD your API key to GitHub or Brightspace — delete it before submission.
  */
 
-const myApiKey = ""; // <<-- ADD YOUR API KEY HERE. DELETE THIS KEY before uploading your code on Github or Brightspace, 
+const myApiKey = ""; // <-- Paste your API key here and REMOVE it before uploading your code.
 
-const BASE_URL = "http://www.omdbapi.com";
+const BASE_URL = "https://www.omdbapi.com";
 
-
-document.addEventListener('DOMContentLoaded', addEventHandlers);    // calling addEventHandlers function once the html document is loaded.
-
-/**
- * Gets the value entered in the search bar and pass that value to getMovies function.
- */
-function searchHandler() {
-    const inputTxt = document.getElementById("searchBar").value;
-    console.log(`Text Entered: ${inputTxt}`);
-    if(inputTxt != "") {
-        clearPreviousResult();
-        getMovies(inputTxt);
-    }
-}
+document.addEventListener('DOMContentLoaded', addEventHandlers);
 
 /**
- * Add event handler to search icon and search bar. When user click the search icon or when user
- * press "Enter" key while typing in search bar, "searchHandler" function will be called
+ * Add event handlers to the search icon and Enter key
  */
 function addEventHandlers() {
-    // handling search icon click event
     document.getElementById("searchIconDiv").addEventListener("click", searchHandler);
-
-    // handling enter key press on search bar
     document.getElementById("searchBar").addEventListener("keydown", (event) => {
-        if(event.key === 'Enter') {
+        if (event.key === 'Enter') {
             searchHandler();
         }
     });
 }
 
-/**
- * Remove all the elements from "movieCards" section
- */
+function searchHandler() {
+    const inputTxt = document.getElementById("searchBar").value.trim();
+    if (inputTxt !== "") {
+        clearPreviousResult();
+        getMovies(inputTxt);
+    }
+}
+
 function clearPreviousResult() {
-    const nodes = document.getElementById("movieCards").childNodes;
-    console.log(`clearPreviousResult: ${nodes.length}`);
-    for(var i = nodes.length; i>=0; i--) {
-        console.log("deleting node")
-        nodes[i]?.remove();
+    const movieCards = document.getElementById("movieCards");
+    while (movieCards.firstChild) {
+        movieCards.removeChild(movieCards.firstChild);
     }
 }
 
 /**
- * Creates a new HTML element with optional classes and text content.
- *
- * @param {string} elementName - The tag name of the HTML element to create (e.g., 'div', 'p', 'img', 'h2').
- * @param {string[]} [classNames=[]] - An optional array of class names to add to the element.
- * @param {string} [contentText=''] - An optional string of text content to set for the element.
- * Note: For elements like 'img', 'input', etc., this will be ignored.
- * @returns {HTMLElement} The newly created HTML element.
- */
-function createHtmlElement(elementName, classNames = [], contentText = '') {
-    console.log(`CreateHtmlElement: ${elementName}`);
-    // step 1: Create the html element
-    const htmlElment = document.createElement(elementName);
-    // step 2: add classes to the element
-    classNames.forEach(className => htmlElment.classList.add(className));
-    // step 3: add the content
-    htmlElment.innerHTML = contentText;
-    return htmlElment;
-}
-
-
-/**
- * Perform a fetch operation to OMDB API to get list of movies based on movieTitle user provided
- * 
- * @param {string} movieTitle - String user entered in the search bar.
+ * Fetches movies from OMDB using the 's=' search parameter
  */
 async function getMovies(movieTitle) {
-
-    const API_URL = `${BASE_URL}/?apikey=${myApiKey}&s=${movieTitle}`;
+    const API_URL = `${BASE_URL}/?apikey=${myApiKey}&s=${encodeURIComponent(movieTitle)}`;
 
     try {
         const response = await fetch(API_URL);
+        const data = await response.json();
 
-        if(response.ok) {
-            
-            // Success response is received. Extracting movieList from response.
-            const data = await response.json();
-
-            const movieList = data.Search;
-
-            if(movieList == null || movieList.length == 0) {
-                createEmptyView();
-                return;
-            }
-
-            // check the Poster URL, if poster url is not correct, do not create movie card.
-            const moviePromises = movieList.map(movie => checkPosterURL(movie));
-
-            // wait for all the promise to be settled.
-            const results = await Promise.allSettled(moviePromises);
-
-            const filteredMovies = [];
-            results.forEach(result => {
-                if(result.status === "fulfilled" && result.value != null) {
-                    const movieObj = result.value;
-                    movieObj.Title = movieObj.Title.length > 40 ? `${movieObj.Title.substring(0,40)}...` : movieObj.Title;
-                    filteredMovies.push(movieObj);
-                }
-            })
-
-            console.log("Final movie list: ");
-            console.log(filteredMovies)
-
-            /**
-             * TASK : 1
-             * if filteredMovies.length == 0, call createEmptyView() method.
-             * Else write a for loop which will iterator over filteredMovies array 
-             * and call createMovieCard() for each movie object in this array.
-             */
-
+        // If no movies found
+        if (data.Response === "False" || !data.Search) {
+            createEmptyView(); // Task 2
+            return;
         }
-    } catch(exception) {
-        console.error("Exception occurred in getMovies function.")
-        console.error(exception);
 
+        const movieList = data.Search;
+
+        // Loop through movies and create cards
+        for (const movie of movieList) {
+            const posterOK = await checkPosterURL(movie);
+            if (posterOK) {
+                createMovieCard(movie); // Task 3
+            }
+        }
+
+    } catch (error) {
+        console.error("Error fetching movies:", error);
+        createEmptyView();
     }
 }
 
 /**
- * Check the url of movie poster. If poster url is working then only we will create movie card.
- * 
- * @param {object} movie - The movie object from the list of movies received from OMDB API.
- * @returns {object || null} movie object if the poster url is working, null if poster url is not working
+ * Checks if the poster image is valid
  */
 async function checkPosterURL(movie) {
     try {
-        const response = await fetch(movie.Poster)
-        if(response.ok) {
-            // Poster url is working
-            return movie;
-        } else {
-            // Poster url is not correct
-            return null;
-        }
-    } catch(error) {
-        console.error("Error while checking poster url");
-        console.error(error);
+        const response = await fetch(movie.Poster);
+        return response.ok;
+    } catch {
+        return false;
     }
 }
 
 /**
- * If the search operation does not create any movie card, call this method to create empty view. 
- * Create a "p" element and append it to "movieCards" section. The structure of p element is given below.
- * 
- *      <p class="noresult">No movie found!!! Please search for another title.</p>
+ * TASK 2: Create a fallback view when no movies are found
  */
 function createEmptyView() {
-    console.log("createEmptyView");
-
-    /**
-     * TASK : 2
-     * Create empty view and append it to "movieCards" section.
-     */
-
+    const noResultMsg = document.createElement("p");
+    noResultMsg.className = "noresult";
+    noResultMsg.innerText = "No movie found!!! Please search for another title.";
+    document.getElementById("movieCards").appendChild(noResultMsg);
 }
 
 /**
- * Create a movie card using the parameter. The card should have movie title and poster. The card should follow below structure:
- *      <article class="card">
- *          <p class="cardTitle">movie.Title</p>
- *          <div class="cardPosterDiv">
- *              <img class="moviePoster" src=movie.Poster alt="Movie poster">
- *          </div>
- *      </article>
- * 
- * @param {object} movie - The movie object from filteredMovie. The movie object will have a Title and a Poster url.
+ * TASK 3: Create and display a movie card
  */
 function createMovieCard(movie) {
-    console.log("createMovieCard");
-    console.log(movie);
-    
-    /**
-     * TASK : 3
-     * Create Movie Card and append it "movieCards" section.
-     */
+    const card = document.createElement("article");
+    card.className = "card";
 
+    const title = document.createElement("p");
+    title.className = "cardTitle";
+    title.innerText = `${movie.Title} (${movie.Year})`;
+
+    const posterDiv = document.createElement("div");
+    posterDiv.className = "cardPosterDiv";
+
+    const posterImg = document.createElement("img");
+    posterImg.className = "moviePoster";
+    posterImg.src = movie.Poster;
+    posterImg.alt = "Movie poster";
+
+    posterDiv.appendChild(posterImg);
+    card.appendChild(title);
+    card.appendChild(posterDiv);
+
+    document.getElementById("movieCards").appendChild(card);
 }
